@@ -8,6 +8,7 @@ Build a small responsive app at `/calorie-tracker/`, installable as an iOS PWA. 
 
 - **Frontend:** static HTML, CSS, and JavaScript in this directory, following the existing Romanian app's PWA pattern. Publish through the site's existing Hugo/GitHub Pages workflow.
 - **Backend:** Cloudflare Worker exposing a small authenticated API.
+- **Sheets access:** Google Apps Script web app running as the spreadsheet owner, called by the Worker with a shared secret. No service account or manual Google Cloud setup.
 - **Database:** Google Sheets only. One shared log tab, with optional tabs for settings, frequent entries, and reporting views.
 - **ChatGPT:** a separate authenticated MCP server backed by the same Worker operations.
 
@@ -31,14 +32,15 @@ New records append to the log. Edits modify the existing record by ID. Deletes m
 
 ## Implementation sequence
 
-### 1. Spreadsheet and Worker API
+### 1. Apps Script bridge and Worker API
 
 - Prepare the shared log tab and per-user daily targets in Sheets. Decide whether to import existing history before launch.
-- Configure server-side Google Sheets access through a dedicated service account.
-- Add simple login/logout and persistent cookie sessions. Keep password hashes, Google credentials, and other secrets in Worker secrets, outside public source files.
+- Prepare an Apps Script bridge for log reads, creates, updates, and soft deletes. Keep its source outside the public frontend directory.
+- Deploy the script as a web app executing as the owner, accessible without Google login. Check a shared secret before every operation; store it in Script Properties and Worker secrets.
+- Add simple login/logout and persistent cookie sessions in the Worker. Keep password hashes and secrets outside public source files.
 - Implement create, read by user/date range, update by ID, and soft delete by ID.
 - Return daily totals and remaining targets using the spreadsheet data. Use one configured timezone for daily boundaries.
-- Propagate Google Sheets error status codes and useful error messages to the client without exposing credentials. Report network failures explicitly too.
+- Return structured errors from Apps Script and map them to client error responses in the Worker. Preserve upstream HTTP errors where available and report network failures explicitly. Show useful messages without exposing secrets.
 
 ### 2. PWA
 
@@ -59,7 +61,7 @@ New records append to the log. Edits modify the existing record by ID. Deletes m
 ### 4. Verify and launch
 
 - Check login, daily totals, CRUD operations, workouts, and “Log now” against Sheets.
-- Check that Sheets failures reach both PWA and MCP clients clearly.
+- Check that Apps Script/Sheets failures reach both PWA and MCP clients clearly.
 - Verify responsive layout and installation on iPhone, then deploy the Worker and publish the frontend through the existing site workflow.
 
 ## First-version boundary
